@@ -1,67 +1,136 @@
-import { View, Text, Pressable, StyleSheet } from 'react-native';
 
-export default function HomeScreen({ navigation }) {
+import React from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  ScrollView,
+} from 'react-native';
+
+export default function HomeScreen({
+  onViewMap,
+  onReserve,
+  onFAQ,
+}) {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Welcome 👋</Text>
-      <Text style={styles.subtitle}>Book your spot in a few taps</Text>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={styles.icon}>📚</Text>
 
-      <View style={styles.hoursBox}>
-        <Text style={styles.hoursTitle}>🕒 Hours of Operation</Text>
-        <View style={styles.hoursRow}>
-          <Text style={styles.day}>Mon – Fri</Text>
-          <Text style={styles.time}>9:00 AM – 10:00 PM</Text>
-        </View>
-        <View style={styles.hoursRow}>
-          <Text style={styles.day}>Saturday</Text>
-          <Text style={styles.time}>10:00 AM – 11:00 PM</Text>
-        </View>
-        <View style={styles.hoursRow}>
-          <Text style={styles.day}>Sunday</Text>
-          <Text style={styles.time}>Closed</Text>
-        </View>
+      <Text style={styles.title}>
+        UNO LSU Study Rooms
+      </Text>
+
+      <Text style={styles.subtitle}>
+        Earl K. Long Library
+      </Text>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>
+          What would you like to do?
+        </Text>
+
+        <Pressable
+          style={styles.button}
+          onPress={onReserve}
+        >
+          <Text style={styles.buttonText}>
+            Reserve a Room
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.button}
+          onPress={onViewMap}
+        >
+          <Text style={styles.buttonText}>
+            View Floor Map
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.button}
+          onPress={onFAQ}
+        >
+          <Text style={styles.buttonText}>
+            Frequently Asked Questions
+          </Text>
+        </Pressable>
       </View>
 
-      <Pressable
-        style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.8 }]}
-        onPress={() => navigation.navigate('Reserve')}
-      >
-        <Text style={styles.primaryText}>Make a Reservation</Text>
-      </Pressable>
+      <Text style={styles.footer}>
+        University of New Orleans (LSU Edition)
+      </Text>
 
-      <View style={styles.row}>
-        <Pressable style={styles.card} onPress={() => navigation.navigate('Map')}>
-          <Text style={styles.cardIcon}>📍</Text>
-          <Text style={styles.cardText}>Find Us</Text>
-        </Pressable>
-        <Pressable style={styles.card} onPress={() => navigation.navigate('FAQ')}>
-          <Text style={styles.cardIcon}>❓</Text>
-          <Text style={styles.cardText}>FAQs</Text>
-        </Pressable>
-      </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F1F5F9', padding: 24, justifyContent: 'center' },
-  title: { fontSize: 32, fontWeight: '800', color: '#0F172A' },
-  subtitle: { fontSize: 16, color: '#64748B', marginTop: 6, marginBottom: 24 },
-  hoursBox: {
-    backgroundColor: '#FEF3C7', borderWidth: 2, borderColor: '#FACC15',
-    borderRadius: 14, padding: 16, marginBottom: 20,
+  container: {
+    flexGrow: 1,
+    backgroundColor: '#89CFF0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 25,
+    paddingTop: 55,
+    paddingBottom: 30,
   },
-  hoursTitle: { fontSize: 17, fontWeight: '800', color: '#78350F', marginBottom: 10 },
-  hoursRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
-  day: { fontSize: 15, fontWeight: '600', color: '#92400E' },
-  time: { fontSize: 15, color: '#92400E' },
-  primaryBtn: { backgroundColor: '#2563EB', paddingVertical: 16, borderRadius: 14, alignItems: 'center' },
-  primaryText: { color: '#fff', fontSize: 17, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: 12, marginTop: 16 },
-  card: {
-    flex: 1, backgroundColor: '#fff', borderRadius: 14, paddingVertical: 24, alignItems: 'center',
-    shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 3,
+
+  icon: {
+    fontSize: 65,
+    marginBottom: 10,
   },
-  cardIcon: { fontSize: 28 },
-  cardText: { marginTop: 8, fontSize: 15, fontWeight: '600', color: '#0F172A' },
+
+  title: {
+    fontSize: 29,
+    fontWeight: 'bold',
+    color: '#000',
+    textAlign: 'center',
+  },
+
+  subtitle: {
+    fontSize: 18,
+    marginTop: 8,
+    color: '#222',
+  },
+
+  section: {
+    width: '100%',
+    marginTop: 30,
+  },
+
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: 'bold',
+    color: '#000',
+    marginBottom: 10,
+    textAlign: 'center',
+  },
+
+  button: {
+    backgroundColor: '#000',
+    width: '100%',
+    padding: 17,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    marginTop: 15,
+  },
+
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+
+  footer: {
+    fontSize: 13,
+    color: '#333',
+    marginTop: 25,
+  },
 });

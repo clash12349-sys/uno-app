@@ -1,247 +1,672 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert, ScrollView } from 'react-native';
+
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Pressable,
+  StyleSheet,
+  ScrollView,
+  TextInput,
+  Alert,
+} from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 
-const DURATIONS = [30, 60, 90]; // minutes
+export default function ReserveScreen({ onPrevious }) {
+  const [screen, setScreen] = useState('Rooms');
+  const [selectedRoom, setSelectedRoom] = useState(null);
 
-// QR code ka text bilkul "id" jaisa hona chahiye (jaise "Room 101")
-const INITIAL_ROOMS = [
-  { id: 'Room 101', floor: 'Ground Floor', capacity: 4, available: true },
-  { id: 'Room 102', floor: 'Ground Floor', capacity: 6, available: false },
-  { id: 'Room 201', floor: '1st Floor', capacity: 2, available: true },
-  { id: 'Room 202', floor: '1st Floor', capacity: 8, available: false },
-  { id: 'Library Pod A', floor: 'Library', capacity: 1, available: true },
-];
+  const [rooms, setRooms] = useState([
+    { number: 41, status: 'Available' },
+    { number: 42, status: 'Available' },
+    { number: 43, status: 'Available' },
+    { number: 44, status: 'Available' },
+    { number: 45, status: 'Available' },
+    { number: 46, status: 'Available' },
+  ]);
 
-export default function ReserveScreen() {
   const [permission, requestPermission] = useCameraPermissions();
-  const [rooms, setRooms] = useState(INITIAL_ROOMS);
-  const [scanning, setScanning] = useState(false);
-  const [room, setRoom] = useState(null);
-  const [duration, setDuration] = useState(60);
-  const [endTime, setEndTime] = useState(null);
-  const [timeLeft, setTimeLeft] = useState(0);
-  const scannedRef = useRef(false);
+  const [scanned, setScanned] = useState(false);
 
-  // Countdown timer
+  const [selectedTime, setSelectedTime] = useState(60);
+  const [customMinutes, setCustomMinutes] = useState('');
+
+  const [holdSeconds, setHoldSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+
+  const [reservationMinutes, setReservationMinutes] = useState(60);
+
+  // 15-minute reservation hold countdown
   useEffect(() => {
-    if (!endTime) return;
-    const tick = () => {
-      const left = Math.max(0, Math.round((endTime - Date.now()) / 1000));
-      setTimeLeft(left);
-      if (left === 0) {
-        Alert.alert('Time is up ⏰', `Your reservation for ${room.id} has ended.`);
-        resetAll();
-      }
-    };
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [endTime]);
-
-  function setRoomAvailability(roomId, available) {
-    setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, available } : r)));
-  }
-
-  function resetAll() {
-    if (room && endTime) setRoomAvailability(room.id, true); // room wapas free
-    setRoom(null);
-    setEndTime(null);
-    setTimeLeft(0);
-  }
-
-  async function startScan() {
-    if (!permission?.granted) {
-      const res = await requestPermission();
-      if (!res.granted) {
-        Alert.alert('Camera needed', 'Please allow camera access to scan room QR codes.');
-        return;
-      }
-    }
-    scannedRef.current = false;
-    setScanning(true);
-  }
-
-  function handleScan({ data }) {
-    if (scannedRef.current) return;
-    scannedRef.current = true;
-    setScanning(false);
-
-    const found = rooms.find((r) => r.id === data.trim());
-    if (!found) {
-      Alert.alert('Invalid QR', 'This QR code does not belong to any room.');
+    if (screen !== 'Hold') {
       return;
     }
-    if (!found.available) {
-      Alert.alert('Room occupied', `${found.id} is already reserved. Please pick another room.`);
+
+    if (holdSeconds <= 0) {
+      setRooms((oldRooms) =>
+        oldRooms.map((room) =>
+          room.number === selectedRoom
+            ? { ...room, status: 'Available' }
+            : room
+        )
+      );
+
+      setSelectedRoom(null);
+      setScreen('Rooms');
+
+      Alert.alert(
+        'Reservation Expired',
+        'You did not check in within 15 minutes. The room is available again.'
+      );
+
       return;
     }
-    setRoom(found);
+
+    const timer = setInterval(() => {
+      setHoldSeconds((seconds) => seconds - 1);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [screen, holdSeconds, selectedRoom]);
+
+  // Active reservation countdown
+  useEffect(() => {
+    if (screen !== 'Active') {
+      return;
+    }
+
+    if (remainingSeconds <= 0) {
+      setRooms((oldRooms) =>
+        oldRooms.map((room) =>
+          room.number === selectedRoom
+            ? { ...room, status: 'Available' }
+            : room
+        )
+      );
+
+      setSelectedRoom(null);
+      setScreen('Rooms');
+
+      Alert.alert(
+        'Reservation Finished',
+        'Your reservation is over. The room is available again.'
+      );
+
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setRemainingSeconds((seconds) => seconds - 1);
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [screen, remainingSeconds, selectedRoom]);
+
+  // Select a room
+  function chooseRoom(roomNumber) {
+    setSelectedRoom(roomNumber);
+    setScanned(false);
+    setCustomMinutes('');
+    setSelectedTime(60);
+    setScreen('Time');
   }
 
-  function confirmReservation() {
-    setRoomAvailability(room.id, false);
-    setEndTime(Date.now() + duration * 60 * 1000);
+  // Confirm reservation and hold the room for 15 minutes
+  function startReservation() {
+    let minutes = selectedTime;
+
+    if (customMinutes.trim() !== '') {
+      minutes = Number(customMinutes);
+    }
+
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 120) {
+      Alert.alert(
+        'Invalid Time',
+        'Enter a time between 1 and 120 minutes.'
+      );
+      return;
+    }
+
+    const selectedRoomInfo = rooms.find(
+      (room) => room.number === selectedRoom
+    );
+
+    if (!selectedRoomInfo || selectedRoomInfo.status !== 'Available') {
+      Alert.alert('Room Unavailable', 'Please select another room.');
+      setScreen('Rooms');
+      return;
+    }
+
+    setReservationMinutes(minutes);
+
+    setRooms((oldRooms) =>
+      oldRooms.map((room) =>
+        room.number === selectedRoom
+          ? { ...room, status: 'Reserved' }
+          : room
+      )
+    );
+
+    setHoldSeconds(15 * 60);
+    setScreen('Hold');
   }
 
-  function endEarly() {
-    Alert.alert('End reservation?', `Free up ${room.id} now?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'End', style: 'destructive', onPress: resetAll },
-    ]);
+  // Open QR scanner after reservation
+  function startCheckIn() {
+    setScanned(false);
+    setScreen('Scanner');
   }
 
-  function onRoomPress(r) {
-    if (r.available) {
-      Alert.alert(r.id, 'This room is free. Go to the room and scan its QR code to reserve it.');
+  // Check the QR code
+  function scanQRCode(result) {
+    if (scanned) {
+      return;
+    }
+
+    const qrText = result.data.trim().toUpperCase();
+    const expectedCode = `ROOM-${selectedRoom}`;
+
+    if (qrText === expectedCode) {
+      setScanned(true);
+
+      setRooms((oldRooms) =>
+        oldRooms.map((room) =>
+          room.number === selectedRoom
+            ? { ...room, status: 'Occupied' }
+            : room
+        )
+      );
+
+      setRemainingSeconds(reservationMinutes * 60);
+      setScreen('Active');
     } else {
-      Alert.alert(r.id, 'This room is currently occupied.');
+      Alert.alert(
+        'Wrong QR Code',
+        `Please scan the QR code for Room ${selectedRoom}.`
+      );
     }
   }
 
-  const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0');
-  const secs = String(timeLeft % 60).padStart(2, '0');
-  const freeCount = rooms.filter((r) => r.available).length;
+  // Cancel a reservation before check-in
+  function cancelReservation() {
+    Alert.alert(
+      'Cancel Reservation?',
+      'Are you sure you want to cancel this reservation?',
+      [
+        { text: 'No', style: 'cancel' },
+        {
+          text: 'Yes, Cancel',
+          style: 'destructive',
+          onPress: () => {
+            setRooms((oldRooms) =>
+              oldRooms.map((room) =>
+                room.number === selectedRoom
+                  ? { ...room, status: 'Available' }
+                  : room
+              )
+            );
 
-  // 1) Camera scanning
-  if (scanning) {
-    return (
-      <View style={{ flex: 1 }}>
-        <CameraView
-          style={StyleSheet.absoluteFill}
-          barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-          onBarcodeScanned={handleScan}
-        />
-        <View style={styles.overlay}>
-          <Text style={styles.overlayText}>Point at the room's QR code</Text>
-          <View style={styles.frame} />
-          <Pressable style={styles.cancelBtn} onPress={() => setScanning(false)}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </Pressable>
-        </View>
-      </View>
+            setHoldSeconds(0);
+            setSelectedRoom(null);
+            setScreen('Rooms');
+          },
+        },
+      ]
     );
   }
 
-  // 2) Active reservation with timer
-  if (endTime) {
+  // FIXED: Leave the room early
+  function leaveEarly() {
+    Alert.alert(
+      'Leave Early?',
+      'Are you sure you want to end your reservation?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Yes, Leave',
+          style: 'destructive',
+          onPress: () => {
+            // Release the reserved room
+            setRooms((oldRooms) =>
+              oldRooms.map((room) =>
+                room.number === selectedRoom
+                  ? { ...room, status: 'Available' }
+                  : room
+              )
+            );
+
+            // Stop the reservation countdown
+            setRemainingSeconds(0);
+
+            // Clear the selected room
+            setSelectedRoom(null);
+
+            // Reset scanner
+            setScanned(false);
+
+            // Return to room selection
+            setScreen('Rooms');
+
+            // Do NOT call onPrevious() here.
+          },
+        },
+      ]
+    );
+  }
+
+  // Navigation
+  function goBack() {
+    if (screen === 'Rooms') {
+      onPrevious();
+    } else if (screen === 'Time') {
+      setSelectedRoom(null);
+      setScreen('Rooms');
+    } else if (screen === 'Scanner') {
+      setScanned(false);
+      setScreen('Hold');
+    }
+  }
+
+  // Format countdown timer
+  function formatTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+
+    return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  // STEP 1: ROOM LIST
+  if (screen === 'Rooms') {
     return (
       <View style={styles.container}>
-        <View style={styles.activeCard}>
-          <Text style={styles.activeLabel}>You're in</Text>
-          <Text style={[styles.roomName, { color: '#fff' }]}>{room.id}</Text>
-          <Text style={styles.timer}>{mins}:{secs}</Text>
-          <Text style={styles.timerLabel}>time remaining</Text>
-        </View>
-        <Pressable style={styles.endBtn} onPress={endEarly}>
-          <Text style={styles.endText}>End Reservation</Text>
+        <Text style={styles.title}>Reserve a Room</Text>
+
+        <Text style={styles.subtitle}>
+          Earl K. Long Library - 2nd Floor
+        </Text>
+
+        <Text style={styles.instruction}>
+          Select an available study room.
+        </Text>
+
+        <ScrollView contentContainerStyle={styles.roomList}>
+          {rooms.map((room) => (
+            <View key={room.number} style={styles.roomCard}>
+              <View>
+                <Text style={styles.roomName}>
+                  Room {room.number}
+                </Text>
+
+                <Text
+                  style={[
+                    styles.status,
+                    room.status === 'Available'
+                      ? styles.available
+                      : room.status === 'Reserved'
+                      ? styles.reserved
+                      : styles.occupied,
+                  ]}
+                >
+                  {room.status}
+                </Text>
+              </View>
+
+              <Pressable
+                style={[
+                  styles.selectButton,
+                  room.status !== 'Available' && styles.disabledButton,
+                ]}
+                disabled={room.status !== 'Available'}
+                onPress={() => chooseRoom(room.number)}
+              >
+                <Text style={styles.buttonText}>
+                  {room.status === 'Available'
+                    ? 'Select'
+                    : 'Unavailable'}
+                </Text>
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+
+        <Pressable style={styles.backButton} onPress={goBack}>
+          <Text style={styles.buttonText}>Previous</Text>
         </Pressable>
       </View>
     );
   }
 
-  // 3) Room scanned, duration choose karo
-  if (room) {
+  // STEP 2: CHOOSE RESERVATION TIME
+  if (screen === 'Time') {
     return (
       <View style={styles.container}>
-        <Text style={styles.title}>Room found ✅</Text>
-        <View style={styles.roomCardBig}>
-          <Text style={styles.roomName}>{room.id}</Text>
-          <Text style={styles.meta}>{room.floor} · Seats {room.capacity}</Text>
-        </View>
+        <Text style={styles.title}>Choose Reservation Time</Text>
 
-        <Text style={styles.label}>How long do you need it?</Text>
-        <View style={styles.chips}>
-          {DURATIONS.map((d) => (
+        <Text style={styles.subtitle}>Room {selectedRoom}</Text>
+
+        <Text style={styles.instruction}>
+          Select how long you need the room.
+        </Text>
+
+        <View style={styles.timeOptions}>
+          {[30, 60, 90, 120].map((minutes) => (
             <Pressable
-              key={d}
-              style={[styles.chip, duration === d && styles.chipActive]}
-              onPress={() => setDuration(d)}
+              key={minutes}
+              style={[
+                styles.timeButton,
+                selectedTime === minutes &&
+                  customMinutes === '' &&
+                  styles.selectedTimeButton,
+              ]}
+              onPress={() => {
+                setSelectedTime(minutes);
+                setCustomMinutes('');
+              }}
             >
-              <Text style={[styles.chipText, duration === d && styles.chipTextActive]}>{d} min</Text>
+              <Text
+                style={[
+                  styles.timeText,
+                  selectedTime === minutes &&
+                    customMinutes === '' &&
+                    styles.selectedTimeText,
+                ]}
+              >
+                {minutes === 30
+                  ? '30 Minutes'
+                  : minutes === 60
+                  ? '1 Hour'
+                  : minutes === 90
+                  ? '1.5 Hours'
+                  : '2 Hours'}
+              </Text>
             </Pressable>
           ))}
         </View>
 
-        <Pressable style={styles.primaryBtn} onPress={confirmReservation}>
-          <Text style={styles.primaryText}>Confirm Reservation</Text>
+        <Text style={styles.instruction}>
+          Or enter a custom time in minutes:
+        </Text>
+
+        <TextInput
+          style={styles.input}
+          placeholder="Example: 45"
+          placeholderTextColor="#666"
+          keyboardType="number-pad"
+          value={customMinutes}
+          onChangeText={setCustomMinutes}
+          maxLength={3}
+        />
+
+        <Pressable style={styles.button} onPress={startReservation}>
+          <Text style={styles.buttonText}>Confirm Reservation</Text>
         </Pressable>
-        <Pressable style={styles.linkBtn} onPress={() => setRoom(null)}>
-          <Text style={styles.linkText}>Back to rooms</Text>
+
+        <Pressable style={styles.backButton} onPress={goBack}>
+          <Text style={styles.buttonText}>Previous - Rooms</Text>
         </Pressable>
       </View>
     );
   }
 
-  // 4) Default: room listings + scan button
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Text style={styles.title}>Study Rooms</Text>
-      <Text style={styles.subtitle}>{freeCount} of {rooms.length} rooms available</Text>
+  // STEP 3: RESERVED HOLD
+  if (screen === 'Hold') {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Room Reserved!</Text>
 
-      <Pressable style={styles.primaryBtn} onPress={startScan}>
-        <Text style={styles.primaryText}>📷  Scan Room QR</Text>
-      </Pressable>
+        <Text style={styles.subtitle}>Room {selectedRoom}</Text>
 
-      <Text style={[styles.label, { marginTop: 24 }]}>All Rooms</Text>
-      {rooms.map((r) => (
-        <Pressable key={r.id} style={styles.roomRow} onPress={() => onRoomPress(r)}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.rowName}>{r.id}</Text>
-            <Text style={styles.meta}>{r.floor} · Seats {r.capacity}</Text>
-          </View>
-          <View style={[styles.badge, r.available ? styles.badgeFree : styles.badgeBusy]}>
-            <Text style={[styles.badgeText, { color: r.available ? '#15803D' : '#B91C1C' }]}>
-              {r.available ? 'Available' : 'Occupied'}
-            </Text>
-          </View>
+        <Text style={styles.instruction}>
+          Your room is being held for 15 minutes.
+        </Text>
+
+        <Text style={styles.instruction}>
+          Please arrive at the library and scan the QR code attached to your room.
+        </Text>
+
+        <Text style={styles.timer}>
+          {formatTime(holdSeconds)}
+        </Text>
+
+        <Text style={styles.instruction}>
+          Time left to check in
+        </Text>
+
+        <Pressable style={styles.button} onPress={startCheckIn}>
+          <Text style={styles.buttonText}>
+            Scan QR Code - Check In
+          </Text>
         </Pressable>
-      ))}
-    </ScrollView>
-  );
+
+        <Pressable
+          style={styles.backButton}
+          onPress={cancelReservation}
+        >
+          <Text style={styles.buttonText}>Cancel Reservation</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // STEP 4: QR SCANNER
+  if (screen === 'Scanner') {
+    if (!permission) {
+      return <View style={styles.container} />;
+    }
+
+    if (!permission.granted) {
+      return (
+        <View style={styles.container}>
+          <Text style={styles.title}>Camera Permission</Text>
+
+          <Text style={styles.instruction}>
+            Allow camera access to scan the QR code for Room {selectedRoom}.
+          </Text>
+
+          <Pressable style={styles.button} onPress={requestPermission}>
+            <Text style={styles.buttonText}>Allow Camera</Text>
+          </Pressable>
+
+          <Pressable style={styles.backButton} onPress={goBack}>
+            <Text style={styles.buttonText}>Previous</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Scan QR Code</Text>
+
+        <Text style={styles.subtitle}>Room {selectedRoom}</Text>
+
+        <Text style={styles.instruction}>
+          Scan the QR code attached to your selected room.
+        </Text>
+
+        <View style={styles.cameraContainer}>
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            barcodeScannerSettings={{
+              barcodeTypes: ['qr'],
+            }}
+            onBarcodeScanned={scanned ? undefined : scanQRCode}
+          />
+        </View>
+
+        <Pressable style={styles.backButton} onPress={goBack}>
+          <Text style={styles.buttonText}>Previous</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // STEP 5: ACTIVE RESERVATION
+  if (screen === 'Active') {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Reservation Active</Text>
+
+        <Text style={styles.subtitle}>Room {selectedRoom}</Text>
+
+        <Text style={styles.instruction}>Time Remaining</Text>
+
+        <Text style={styles.timer}>
+          {formatTime(remainingSeconds)}
+        </Text>
+
+        <Text style={styles.instruction}>
+          Your reservation is in progress.
+        </Text>
+
+        <Pressable style={styles.button} onPress={leaveEarly}>
+          <Text style={styles.buttonText}>Leave Early</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return null;
 }
 
+// STYLES
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F1F5F9', padding: 24 },
-  title: { fontSize: 24, fontWeight: '800', color: '#0F172A', marginBottom: 4 },
-  subtitle: { fontSize: 15, color: '#64748B', marginBottom: 8 },
-  label: { fontSize: 15, fontWeight: '600', color: '#475569', marginBottom: 10, marginTop: 8 },
-  meta: { fontSize: 13, color: '#64748B', marginTop: 4 },
-
-  primaryBtn: { backgroundColor: '#2563EB', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 16 },
-  primaryText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  linkBtn: { alignItems: 'center', marginTop: 14 },
-  linkText: { color: '#2563EB', fontSize: 15, fontWeight: '600' },
-
-  roomRow: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 14,
-    padding: 16, marginBottom: 10, borderWidth: 1, borderColor: '#E2E8F0',
+  container: {
+    flex: 1,
+    backgroundColor: '#89CFF0',
+    padding: 20,
+    paddingTop: 55,
   },
-  rowName: { fontSize: 17, fontWeight: '700', color: '#0F172A' },
-  badge: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20 },
-  badgeFree: { backgroundColor: '#DCFCE7' },
-  badgeBusy: { backgroundColor: '#FEE2E2' },
-  badgeText: { fontSize: 13, fontWeight: '700' },
-
-  roomCardBig: { backgroundColor: '#fff', borderRadius: 14, padding: 20, alignItems: 'center', marginVertical: 12, borderWidth: 1, borderColor: '#E2E8F0' },
-  roomName: { fontSize: 26, fontWeight: '800', color: '#0F172A' },
-
-  chips: { flexDirection: 'row', gap: 10 },
-  chip: { flex: 1, paddingVertical: 12, borderRadius: 12, borderWidth: 2, borderColor: '#CBD5E1', alignItems: 'center', backgroundColor: '#fff' },
-  chipActive: { borderColor: '#2563EB', backgroundColor: '#DBEAFE' },
-  chipText: { fontSize: 15, fontWeight: '600', color: '#475569' },
-  chipTextActive: { color: '#2563EB' },
-
-  activeCard: { backgroundColor: '#2563EB', borderRadius: 20, padding: 28, alignItems: 'center', marginTop: 40 },
-  activeLabel: { color: '#BFDBFE', fontSize: 15, fontWeight: '600' },
-  timer: { color: '#fff', fontSize: 64, fontWeight: '800', marginTop: 16, fontVariant: ['tabular-nums'] },
-  timerLabel: { color: '#BFDBFE', fontSize: 14 },
-  endBtn: { borderWidth: 2, borderColor: '#DC2626', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 24 },
-  endText: { color: '#DC2626', fontSize: 16, fontWeight: '700' },
-
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  overlayText: { color: '#fff', fontSize: 16, fontWeight: '600', marginBottom: 20, backgroundColor: 'rgba(0,0,0,0.5)', padding: 8, borderRadius: 8 },
-  frame: { width: 240, height: 240, borderWidth: 3, borderColor: '#fff', borderRadius: 20 },
-  cancelBtn: { marginTop: 40, backgroundColor: 'rgba(0,0,0,0.6)', paddingVertical: 12, paddingHorizontal: 28, borderRadius: 24 },
-  cancelText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  title: {
+    fontSize: 27,
+    fontWeight: 'bold',
+    color: 'black',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 16,
+    textAlign: 'center',
+    color: 'black',
+    marginBottom: 20,
+  },
+  instruction: {
+    fontSize: 16,
+    color: 'black',
+    textAlign: 'center',
+    marginVertical: 15,
+  },
+  roomList: {
+    paddingBottom: 15,
+  },
+  roomCard: {
+    backgroundColor: 'white',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  roomName: {
+    fontSize: 19,
+    fontWeight: 'bold',
+    color: 'black',
+  },
+  status: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    marginTop: 5,
+  },
+  available: {
+    color: 'green',
+  },
+  occupied: {
+    color: 'red',
+  },
+  reserved: {
+    color: '#C47A00',
+  },
+  selectButton: {
+    backgroundColor: 'black',
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    borderRadius: 9,
+  },
+  disabledButton: {
+    backgroundColor: '#777',
+  },
+  button: {
+    backgroundColor: 'black',
+    padding: 15,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 15,
+  },
+  backButton: {
+    backgroundColor: '#333',
+    padding: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  buttonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  cameraContainer: {
+    height: 350,
+    width: '100%',
+    overflow: 'hidden',
+    borderRadius: 15,
+    marginVertical: 15,
+  },
+  camera: {
+    flex: 1,
+  },
+  timeOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  timeButton: {
+    backgroundColor: 'white',
+    width: '48%',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  selectedTimeButton: {
+    backgroundColor: '#333',
+  },
+  timeText: {
+    color: 'black',
+    fontWeight: 'bold',
+  },
+  selectedTimeText: {
+    color: 'white',
+  },
+  input: {
+    backgroundColor: 'white',
+    borderRadius: 10,
+    padding: 14,
+    fontSize: 17,
+    marginTop: 5,
+    color: 'black',
+  },
+  timer: {
+    fontSize: 60,
+    fontWeight: 'bold',
+    color: 'black',
+    textAlign: 'center',
+    marginVertical: 25,
+  },
 });
+
+
+//add refresh button zMT0yZa7YFuRC4vs
