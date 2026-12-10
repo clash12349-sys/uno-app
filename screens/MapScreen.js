@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Text, Image, Pressable, StyleSheet, View } from 'react-native';
 import {
   Gesture,
@@ -11,7 +11,13 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-const floorMap = require('../assets/maps/1st.png');
+// One entry per floor. require() needs fixed file names.
+const FLOORS = [
+  { key: 1, label: '1st', image: require('../assets/maps/1st.png') },
+  { key: 2, label: '2nd', image: require('../assets/maps/2nd.png') },
+  { key: 3, label: '3rd', image: require('../assets/maps/3rd.png') },
+  { key: 4, label: '4th', image: require('../assets/maps/4th.png') },
+];
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 5;
@@ -22,6 +28,8 @@ const clamp = (value, min, max) => {
 };
 
 export default function MapScreen({ onPrevious }) {
+  const [floor, setFloor] = useState(FLOORS[0]);
+
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -30,6 +38,20 @@ export default function MapScreen({ onPrevious }) {
   const savedY = useSharedValue(0);
   const boxW = useSharedValue(0);
   const boxH = useSharedValue(0);
+
+  const resetZoom = () => {
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedX.value = 0;
+    savedY.value = 0;
+  };
+
+  const selectFloor = (f) => {
+    resetZoom();
+    setFloor(f);
+  };
 
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
@@ -89,25 +111,55 @@ export default function MapScreen({ onPrevious }) {
   return (
     <GestureHandlerRootView style={styles.container}>
       <Text style={styles.title}>Floor Maps</Text>
-      <Text style={styles.subtitle}>Earl K. Long Library</Text>
-      <Text style={styles.hint}>Pinch to zoom · drag to move · double-tap to reset</Text>
+      <Text style={styles.subtitle}>
+        Earl K. Long Library · {floor.label} Floor
+      </Text>
+      <Text style={styles.hint}>
+        Pinch to zoom · drag to move · double-tap to reset
+      </Text>
 
-      <View
-        style={styles.mapContainer}
-        onLayout={(e) => {
-          boxW.value = e.nativeEvent.layout.width;
-          boxH.value = e.nativeEvent.layout.height;
-        }}
-      >
-        <GestureDetector gesture={gesture}>
-          <Animated.View style={[styles.mapWrapper, animatedStyle]}>
-            <Image
-              source={floorMap}
-              style={styles.map}
-              resizeMode="contain"
-            />
-          </Animated.View>
-        </GestureDetector>
+      <View style={styles.mapRow}>
+        {/* MAP */}
+        <View
+          style={styles.mapContainer}
+          onLayout={(e) => {
+            boxW.value = e.nativeEvent.layout.width;
+            boxH.value = e.nativeEvent.layout.height;
+          }}
+        >
+          <GestureDetector gesture={gesture}>
+            <Animated.View style={[styles.mapWrapper, animatedStyle]}>
+              <Image
+                source={floor.image}
+                style={styles.map}
+                resizeMode="contain"
+              />
+            </Animated.View>
+          </GestureDetector>
+        </View>
+
+        {/* FLOOR BUTTONS */}
+        <View style={styles.floorButtons}>
+          {FLOORS.map((f) => {
+            const active = f.key === floor.key;
+            return (
+              <Pressable
+                key={f.key}
+                style={[styles.floorButton, active && styles.floorButtonActive]}
+                onPress={() => selectFloor(f)}
+              >
+                <Text
+                  style={[
+                    styles.floorButtonText,
+                    active && styles.floorButtonTextActive,
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       <Pressable style={styles.button} onPress={onPrevious}>
@@ -143,10 +195,16 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
 
-  mapContainer: {
+  mapRow: {
     flex: 1,
+    flexDirection: 'row',
     width: '100%',
     marginTop: 15,
+    gap: 10,
+  },
+
+  mapContainer: {
+    flex: 1,
     backgroundColor: '#fff',
     borderRadius: 12,
     overflow: 'hidden',
@@ -159,6 +217,33 @@ const styles = StyleSheet.create({
   map: {
     width: '100%',
     height: '100%',
+  },
+
+  floorButtons: {
+    justifyContent: 'center',
+    gap: 10,
+  },
+
+  floorButton: {
+    width: 54,
+    paddingVertical: 14,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+  },
+
+  floorButtonActive: {
+    backgroundColor: '#000',
+  },
+
+  floorButtonText: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#000',
+  },
+
+  floorButtonTextActive: {
+    color: '#fff',
   },
 
   button: {
